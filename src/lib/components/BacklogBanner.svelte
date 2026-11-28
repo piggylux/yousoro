@@ -72,16 +72,17 @@
   <div class="content" aria-hidden="true">
     {#if mood === 'behind'}
       <span class="count">{Math.round(shownEpisodes.current).toLocaleString()}</span>
+      <!-- A narrow banner leaves out whose backlog it is and where most of it is, as said nearby -->
       <div>
         <p class="headline">
-          {isOwnList
-            ? `${episodesWord} to catch up on`
-            : `${episodesWord} for ${username} to catch up on`}
+          {episodesWord}{#if !isOwnList}<span class="aside">{` for ${username}`}</span>{/if}
+          to catch up on
         </p>
         <p class="detail">
           {animeCount}
           {#if backlog.biggest}
-            · most from <strong>{backlog.biggest.anime.title}</strong> ({backlog.biggest.episodes})
+            {@const { anime, episodes } = backlog.biggest}
+            <span class="aside">· most from <strong>{anime.title}</strong> ({episodes})</span>
           {/if}
         </p>
       </div>
@@ -184,15 +185,30 @@
   }
 
   /*
-   * On a narrow banner (phones), the count and the headline share the first line and the detail
-   * gets the full width below, instead of the count floating beside a tall block of text
+   * On a narrow banner (phones), the backlog reads as one short sentence: the count, the headline
+   * and how many anime, with the last moving to a line of its own only where it doesn't fit. When
+   * caught up, the icon and headline share the first line and what's next gets the full width below
    */
   @container (max-width: 30rem) {
     .banner {
       padding: 10px 14px;
     }
 
-    .behind .content,
+    .behind .content {
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 10px;
+      row-gap: 2px;
+    }
+
+    .behind .headline {
+      min-width: 0;
+    }
+
+    .aside {
+      display: none;
+    }
+
     .caught-up .content {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -210,7 +226,7 @@
       font-size: 1.5rem;
     }
 
-    .detail {
+    .caught-up .detail {
       grid-column: 1 / -1;
       /* A long anime title can't make the banner grow taller than two detail lines */
       display: -webkit-box;

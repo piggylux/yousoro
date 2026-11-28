@@ -125,7 +125,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    padding: 24px 16px;
+    padding: 24px var(--page-gutter);
     /* Room below the content for the floating "Back to top" button, so it never covers a control */
     padding-bottom: calc(1rem + 64px);
     /* Full width, so the anime grid can use wide screens; narrower content centers itself */
