@@ -4,7 +4,8 @@
   import ToolbarSkeleton from '#lib/components/skeletons/ToolbarSkeleton.svelte';
 
   // The airing and short chips, then the genre and order menus and the "Pick for me" button
-  const CONTROLS = ['6.5rem', '9.75rem', '6.25rem', '9rem', '6.5rem'];
+  const CHIPS = ['6.5rem', '9.75rem'];
+  const CONTROLS = ['6.25rem', '9rem', '6.5rem'];
   // Each row's title, other title, details and genres, varied so they read as text
   const ROWS = [
     ['42%', '30%', '24%', '16%'],
@@ -19,7 +20,7 @@
 <!-- The plan list's heading, filters and rows, as they'll be laid out -->
 <div class="planning-skeleton" aria-hidden="true">
   <HeaderSkeleton title="17rem" summary="20rem" />
-  <ToolbarSkeleton controls={CONTROLS} />
+  <ToolbarSkeleton chips={CHIPS} controls={CONTROLS} />
   <ul class="rows">
     {#each ROWS as [title, other, details, genres], index (index)}
       <li class="row">

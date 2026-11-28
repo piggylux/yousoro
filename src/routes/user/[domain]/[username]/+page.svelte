@@ -697,7 +697,7 @@
             Add anime
           </button>
         {/if}
-        <a class="tw:btn tw:btn-sm profile-action" href={seasonPath}>
+        <a class="tw:btn tw:btn-sm profile-action season-action" href={seasonPath}>
           <!-- A sparkle, for what's new this season -->
           <svg
             viewBox="0 0 24 24"
@@ -717,7 +717,7 @@
           {seasonLabel}
         </a>
         {#if onAniList}
-          <a class="tw:btn tw:btn-sm profile-action" href={matchPath(data.username)}>
+          <a class="tw:btn tw:btn-sm profile-action tucked" href={matchPath(data.username)}>
             <!-- Two tastes overlapping -->
             <svg
               viewBox="0 0 24 24"
@@ -731,7 +731,7 @@
             >
             Taste match
           </a>
-          <a class="tw:btn tw:btn-sm profile-action" href={togetherPath(data.username)}>
+          <a class="tw:btn tw:btn-sm profile-action tucked" href={togetherPath(data.username)}>
             <!-- A screen to share -->
             <svg
               viewBox="0 0 24 24"
@@ -750,8 +750,13 @@
             Watch together
           </a>
         {/if}
-        {#if moreLinks.length}
+        {#if onAniList || moreLinks.length}
           <MoreMenu label={`More from ${data.username}`}>
+            <!-- The buttons a phone has no room for, at the top of the menu there -->
+            {#if onAniList}
+              <li class="tucked-item"><a href={matchPath(data.username)}>Taste match</a></li>
+              <li class="tucked-item"><a href={togetherPath(data.username)}>Watch together</a></li>
+            {/if}
             {#each moreLinks as link (link.href)}
               <li><a href={link.href}>{link.label}</a></li>
             {/each}
@@ -1213,6 +1218,17 @@
     }
   }
 
+  /* The menu repeats the buttons a phone tucks away, and only there */
+  .tucked-item {
+    display: none;
+  }
+
+  /*
+   * On a phone the buttons fit one row under the avatar: the taste match and watching together move
+   * to the menu. A long season's picks, as "Summer 2027 picks", counts as 8rem wide and wraps its
+   * label onto two lines to stay on that row; only where even that's too wide, on the narrowest
+   * phones or with larger text, the menu moves to a row of its own
+   */
   @media (max-width: 480px) {
     .profile:has(> .profile-actions) .avatar-img {
       grid-row: auto;
@@ -1220,6 +1236,27 @@
 
     .profile-actions {
       grid-column: 1 / -1;
+    }
+
+    .tucked {
+      display: none;
+    }
+
+    .tucked-item {
+      display: list-item;
+    }
+
+    .season-action {
+      flex: 1 1 8rem;
+      max-width: max-content;
+      height: auto;
+      /* As tall as the buttons beside it on one line, and taller on two */
+      padding-block: 7px;
+      line-height: 1.2;
+    }
+
+    .season-action svg {
+      flex: none;
     }
   }
 </style>

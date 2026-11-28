@@ -20,12 +20,18 @@
   } = $props();
 
   // The profile's buttons, about as wide as theirs: adding anime, the season's picks, a taste
-  // match, watching together and more
-  const actions = $derived(
-    [own && '7rem', '8.5rem', anilist && '7.5rem', anilist && '9rem', '2rem'].filter(
-      (width): width is string => !!width
-    )
-  );
+  // match and watching together, which a phone keeps in the menu instead, and more
+  type Action = { width: string; season?: boolean; tucked?: boolean; more?: boolean };
+  const actions = $derived.by(() => {
+    const all: (Action | false)[] = [
+      own && { width: '7rem' },
+      { width: '8.5rem', season: true },
+      anilist && { width: '7.5rem', tucked: true },
+      anilist && { width: '9rem', tucked: true },
+      { width: '2rem', more: true },
+    ];
+    return all.filter((action) => action !== false);
+  });
   // The section chips: behind, rewatching, caught up and other
   const CHIPS = ['6.75rem', '8.5rem', '8rem', '6.25rem'];
   // Enough to fill the first rows of a wide screen
@@ -40,18 +46,22 @@
       <span class="avatar"><Skeleton width="44px" height="44px" round /></span>
       <span class="name"><Skeleton width="9rem" height="1.25rem" /></span>
       <span class="actions">
-        {#each actions as width, index (index)}
-          <span class="action"><Skeleton {width} height="100%" /></span>
+        {#each actions as { width, season, tucked, more }, index (index)}
+          <span class="action" class:season class:tucked class:more style:--width={width}
+            ><Skeleton height="100%" /></span
+          >
         {/each}
       </span>
     </div>
     <!-- How many episodes there are to catch up on -->
     {#if !calendar}
       <div class="backlog">
-        <Skeleton width="2.25rem" height="1.75rem" />
-        <span class="backlog-copy">
-          <Skeleton width="min(100%, 17rem)" height="1rem" />
-          <Skeleton width="min(100%, 24rem)" height="0.85rem" />
+        <span class="backlog-content">
+          <span class="backlog-count"><Skeleton height="1.75rem" /></span>
+          <span class="backlog-copy">
+            <span class="backlog-headline"><Skeleton height="1rem" /></span>
+            <span class="backlog-detail"><Skeleton height="0.85rem" /></span>
+          </span>
         </span>
       </div>
     {/if}
@@ -76,7 +86,7 @@
       </div>
     </div>
   {:else}
-    <ToolbarSkeleton controls={CHIPS} />
+    <ToolbarSkeleton chips={CHIPS} />
     <div class="anime-grid" data-size={cardSize}>
       {#each CARDS as index (index)}
         <!-- A card's status, cover, two-line title, and progress with its +1 button -->
@@ -139,26 +149,75 @@
   }
   .action {
     display: block;
+    width: var(--width);
     height: 2rem;
   }
+  /* Laid out by its own width, as the banner is, wherever the profile bar puts it */
   .backlog {
-    display: flex;
     flex: 0 1 40rem;
-    align-items: center;
-    gap: 14px;
     max-width: 100%;
-    min-height: 70px;
     padding: 12px 16px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-box);
     background: var(--surface);
     box-sizing: border-box;
+    container-type: inline-size;
+  }
+  .backlog-content {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 44px;
+  }
+  .backlog-count {
+    width: 2.25rem;
   }
   .backlog-copy {
     display: grid;
     flex: 1;
     gap: 8px;
     min-width: 0;
+  }
+  .backlog-headline {
+    width: min(100%, 17rem);
+  }
+  .backlog-detail {
+    width: min(100%, 24rem);
+  }
+  /*
+   * A narrow banner is one sentence: the count, the headline, then how many anime, on the same line
+   * where they fit. Each placeholder is about as wide as its words, so the line wraps where the
+   * banner's does, as tall as the line it stands for
+   */
+  @container (max-width: 30rem) {
+    .backlog-content {
+      flex-wrap: wrap;
+      column-gap: 10px;
+      row-gap: 2px;
+      min-height: 0;
+    }
+    .backlog-copy {
+      display: contents;
+    }
+    .backlog-count,
+    .backlog-headline,
+    .backlog-detail {
+      display: flex;
+      align-items: center;
+      max-width: 100%;
+    }
+    .backlog-count {
+      width: 1.75rem;
+      height: 28px;
+    }
+    .backlog-headline {
+      width: 10.75rem;
+      height: 28px;
+    }
+    .backlog-detail {
+      width: 5.5625rem;
+      height: 20px;
+    }
   }
 
   /* The card's own box: its padding, gaps and quiet edge */
@@ -255,8 +314,15 @@
   }
 
   @media (pointer: coarse) {
+    /* The name's profile link and share button grow to 44px on touch screens */
+    .name {
+      min-height: 44px;
+    }
     .action {
       height: 44px;
+    }
+    .more {
+      width: 44px;
     }
   }
   /* Two days side by side where seven don't fit, as the calendar shows them */
@@ -293,11 +359,12 @@
     .actions {
       grid-column: 1 / -1;
     }
-    /* The banner's headline wraps on a phone, with its detail below */
-    .backlog {
-      align-items: flex-start;
-      min-height: 122px;
-      padding: 10px 14px;
+    .tucked {
+      display: none;
+    }
+    /* The season's picks counts as 8rem wide when the row wraps, as its button does */
+    .season {
+      width: 8rem;
     }
   }
 </style>

@@ -28,6 +28,8 @@
   --radius-field: var(--radius-control);
   --radius-selector: 4px;
   --dialog-padding: 20px;
+  /* The page's margin at each side, which a row that scrolls sideways reaches across to the edge */
+  --page-gutter: 16px;
   --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.14);
   --shadow-dialog: 0 20px 60px rgb(0 0 0 / 0.24);
   --backdrop: rgb(10 15 23 / 0.48);

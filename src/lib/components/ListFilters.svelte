@@ -127,10 +127,87 @@
     outline-offset: 2px;
   }
 
-  /* On a phone, the search gets a row of its own, above the chips */
+  /*
+   * On a phone, the search gets a row of its own, above the chips. The chips stay on one row that
+   * scrolls sideways rather than wrapping into several: it runs to the screen's edges, and fades
+   * out at a side with more chips to scroll to. Other controls, as a plan list's menus, wrap below
+   */
   @media (max-width: 480px) {
     .search {
       width: 100%;
+    }
+
+    .list-filters {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+
+    .chips {
+      --fade-size: 2rem;
+      flex: none;
+      flex-wrap: nowrap;
+      width: calc(100% + 2 * var(--page-gutter));
+      /* The padding above and below leaves room for a chip's focus outline */
+      margin: -6px calc(-1 * var(--page-gutter));
+      padding: 6px var(--page-gutter);
+      box-sizing: border-box;
+      overflow-x: auto;
+      overscroll-behavior-inline: contain;
+      scrollbar-width: thin;
+      /* A chip reached with the keyboard stops clear of the fade */
+      scroll-padding-inline: var(--fade-size);
+    }
+
+    /*
+     * Each fade grows from nothing as the row is scrolled away from that end, so there's none at an
+     * end already reached, nor when every chip fits. Only where the row's scrolling can drive them:
+     * elsewhere the animations would end at once, leaving the fades the wrong way round, so there are
+     * none and the chip cut off at the screen's edge shows there's more
+     */
+    @supports (animation-timeline: scroll()) {
+      .chips {
+        mask:
+          linear-gradient(black, black) no-clip subtract,
+          linear-gradient(to right, black, transparent) 0 0 / var(--chips-fade-start) 100% no-repeat
+            no-clip,
+          linear-gradient(to right, transparent, black) 100% 0 / var(--chips-fade-end) 100%
+            no-repeat no-clip;
+        animation:
+          reveal-fade-start linear both,
+          hide-fade-end linear both;
+        animation-timeline: scroll(self inline);
+        animation-range:
+          0 var(--fade-size),
+          calc(100% - var(--fade-size)) 100%;
+      }
+    }
+
+    .chip {
+      flex: none;
+    }
+  }
+
+  @property --chips-fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @property --chips-fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @keyframes reveal-fade-start {
+    to {
+      --chips-fade-start: var(--fade-size);
+    }
+  }
+
+  @keyframes hide-fade-end {
+    from {
+      --chips-fade-end: var(--fade-size);
     }
   }
 
