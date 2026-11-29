@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  accountMenuLinks,
+  accountMenuLists,
+  headerAccount,
   headerList,
   moreProfileLinks,
   ownerProfiles,
@@ -34,7 +35,26 @@ describe('signed-in accounts', () => {
       domain: 'myanimelist',
       name: 'ViewerMal',
     });
+    expect(headerList(signedInAccounts(aniUser, malUser, 'myanimelist'), null)).toEqual({
+      domain: 'myanimelist',
+      name: 'ViewerMal',
+    });
     expect(headerList([], sylux)).toBe(sylux);
+  });
+
+  it("follows the viewer's own list on the other service", () => {
+    const accounts = signedInAccounts(aniUser, malUser, 'anilist');
+    const viewed = { domain: 'myanimelist', name: 'viewermal' } as const;
+    expect(headerAccount(accounts, viewed)).toBe(accounts[1]);
+    expect(headerList(accounts, viewed)).toEqual({ domain: 'myanimelist', name: 'ViewerMal' });
+  });
+
+  it("keeps to the main account on someone else's list, even one sharing a name", () => {
+    const accounts = signedInAccounts(aniUser, malUser, 'anilist');
+    expect(headerList(accounts, { domain: 'myanimelist', name: 'Viewer' })).toEqual({
+      domain: 'anilist',
+      name: 'Viewer',
+    });
   });
 });
 
@@ -102,22 +122,18 @@ describe('more profile links', () => {
   });
 });
 
-describe('account menu links', () => {
-  const ani = { domain: 'anilist', name: 'Viewer' } as const;
-  const mal = { domain: 'myanimelist', name: 'ViewerMal' } as const;
+describe('account menu lists', () => {
+  const both = signedInAccounts(aniUser, malUser, 'anilist');
 
-  it("leaves out the account whose list and friends the header's tabs lead to", () => {
-    expect(accountMenuLinks(ani, ani)).toEqual([]);
-    expect(accountMenuLinks(ani, { domain: 'anilist', name: 'VIEWER' })).toEqual([]);
+  it('offers no choice with one account', () => {
+    expect(accountMenuLists(both.slice(0, 1), both[0])).toEqual([]);
   });
 
-  it("links the other account's list, and its friends on AniList", () => {
-    expect(accountMenuLinks(mal, ani)).toEqual([
-      { href: '/user/myanimelist/ViewerMal', label: 'My MyAnimeList list' },
+  it('lists both, the main one first, and checks the one the header is about', () => {
+    expect(accountMenuLists(both, both[1])).toEqual([
+      { href: '/user/anilist/Viewer', label: 'AniList list', current: false },
+      { href: '/user/myanimelist/ViewerMal', label: 'MyAnimeList list', current: true },
     ]);
-    expect(accountMenuLinks(ani, mal)).toEqual([
-      { href: '/user/anilist/Viewer', label: 'My AniList list' },
-      { href: '/user/anilist/Viewer/friends', label: 'My friends' },
-    ]);
+    expect(accountMenuLists(both, both[0]).map(({ current }) => current)).toEqual([true, false]);
   });
 });

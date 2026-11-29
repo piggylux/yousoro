@@ -18,18 +18,36 @@ export function signedInAccounts(
   ].sort((a, b) => Number(b.domain === mainList) - Number(a.domain === mainList));
 }
 
-/** The list the header's tabs lead to: the main signed-in account's, or else the one being looked at */
+/** Service names match whatever their case, so a typed URL still finds the same list */
+function sameList(a: ListOwner, b: ListOwner) {
+  return a.domain === b.domain && a.name.toLowerCase() === b.name.toLowerCase();
+}
+
+/**
+ * The signed-in account the header is about, for its tabs, avatar and the account menu's check:
+ * the one whose list is being looked at, else the main one. Undefined when signed out
+ */
+export function headerAccount(
+  accounts: SignedInAccount[],
+  viewed: ListOwner | null
+): SignedInAccount | undefined {
+  return (
+    (viewed &&
+      accounts.find(({ domain, user }) => sameList({ domain, name: user.name }, viewed))) ||
+    accounts[0]
+  );
+}
+
+/**
+ * The list the header's tabs lead to: the header account's, or signed out, the one being looked
+ * at. On their other service's list, the tabs then show where they are
+ */
 export function headerList(
   accounts: SignedInAccount[],
   viewed: ListOwner | null
 ): ListOwner | null {
-  const main = accounts[0];
-  return main ? { domain: main.domain, name: main.user.name } : viewed;
-}
-
-/** Service names match whatever their case, so a typed URL still finds the same list */
-function sameList(a: ListOwner, b: ListOwner) {
-  return a.domain === b.domain && a.name.toLowerCase() === b.name.toLowerCase();
+  const account = headerAccount(accounts, viewed);
+  return account ? { domain: account.domain, name: account.user.name } : viewed;
 }
 
 /**
@@ -49,16 +67,20 @@ export function ownerProfiles(
 export type ProfileLink = { href: string; label: string };
 
 /**
- * A signed-in account's own pages for the account menu: its list and, on AniList, its friends.
- * The header's tabs lead to one account's list and friends, so that account needs neither here
+ * The account menu's choice of the viewer's lists, when signed in to both services: each list, the
+ * main one first, with the one the header is about checked. With one account there's no choice to
+ * make, and the header's tabs already lead to its list
  */
-export function accountMenuLinks(account: ListOwner, header: ListOwner | null): ProfileLink[] {
-  if (header && sameList(header, account)) return [];
-  const path = listPath(account.domain, account.name);
-  return [
-    { href: path, label: `My ${DOMAIN_NAMES[account.domain]} list` },
-    ...(account.domain === 'anilist' ? [{ href: `${path}/friends`, label: 'My friends' }] : []),
-  ];
+export function accountMenuLists(
+  accounts: SignedInAccount[],
+  header: SignedInAccount | undefined
+): (ProfileLink & { current: boolean })[] {
+  if (accounts.length < 2) return [];
+  return accounts.map(({ domain, user }) => ({
+    href: listPath(domain, user.name),
+    label: `${DOMAIN_NAMES[domain]} list`,
+    current: domain === header?.domain,
+  }));
 }
 
 /**
