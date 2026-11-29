@@ -150,7 +150,7 @@
       <label for={`${id}-main-list`}>
         <span class="setting-name">Main list</span>
         <span class="setting-hint">
-          “My anime” opens this list. Episodes and scores you save go to both.
+          Yousoro opens on this list. Episodes and scores you save go to both.
         </span>
       </label>
       <select

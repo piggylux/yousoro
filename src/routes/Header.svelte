@@ -17,13 +17,14 @@
   } from '#lib/notification-count.svelte.js';
   import { unreadBadgeText } from '#lib/notifications.js';
   import {
-    accountMenuLinks,
+    accountMenuLists,
+    headerAccount,
     headerList,
     HISTORY_PATH,
     signedInAccounts,
   } from '#lib/profile-links.js';
   import { SYNC_ENABLED } from '#lib/sync.js';
-  import { DOMAIN_NAMES, isDomain, listPath as pathOfList } from '#lib/types/domain.js';
+  import { isDomain, listPath as pathOfList } from '#lib/types/domain.js';
   import type { Preferences } from '#lib/types/preferences.js';
   import type { SessionUser } from '#lib/types/session-user.js';
 
@@ -69,27 +70,30 @@
 
   // Come back to the current page after signing in or out
   const redirectTo = $derived(page.url.pathname + page.url.search);
-  // The links lead to the signed-in user's own list, or else to the list being looked at
-  const navList = $derived.by(() => {
+  // The header is about the signed-in user's own list: the one being looked at, or else their main
+  // one. Its tabs lead there and its avatar is that account's. Signed out, the tabs lead to the list
+  // being looked at
+  const viewedList = $derived.by(() => {
     const { domain, username } = page.params;
-    return headerList(
-      accounts,
-      domain && username && isDomain(domain) ? { domain, name: username } : null
-    );
+    return domain && username && isDomain(domain) ? { domain, name: username } : null;
   });
+  const account = $derived(headerAccount(accounts, viewedList));
+  const navList = $derived(headerList(accounts, viewedList));
   const listPath = $derived(navList ? pathOfList(navList.domain, navList.name) : null);
   // Friends are the people someone follows on AniList
   const hasFriends = $derived(navList?.domain === 'anilist');
   const calendarView = $derived(page.url.searchParams.get('view') === 'calendar');
-  // The tab of the page being looked at, in the order they're shown; -1 for none of them
+  // The tab of the page being looked at, in the order they're shown; -1 for none of them. Names
+  // match whatever their case, as the services do, so a typed address still selects its tab
   const activeNav = $derived.by(() => {
     if (!listPath) return -1;
-    switch (page.url.pathname) {
-      case listPath:
+    const path = listPath.toLowerCase();
+    switch (page.url.pathname.toLowerCase()) {
+      case path:
         return calendarView ? 1 : 0;
-      case `${listPath}/planning`:
+      case `${path}/planning`:
         return 2;
-      case `${listPath}/friends`:
+      case `${path}/friends`:
         return 3;
       default:
         return -1;
@@ -308,7 +312,7 @@
           </NotificationsMenu>
         {/if}
 
-        {#if accounts[0]}
+        {#if account}
           <Menu align="end">
             {#snippet trigger({ open, props })}
               <button
@@ -318,7 +322,7 @@
                 {...props}
                 aria-label={`Signed in as ${[...new Set(accounts.map((signedIn) => signedIn.user.name))].join(' and ')}`}
               >
-                <FriendAvatar {...accounts[0].user} size={30} />
+                <FriendAvatar {...account.user} size={30} />
                 <svg
                   class="account-chevron"
                   viewBox="0 0 16 16"
@@ -329,13 +333,14 @@
                 >
               </button>
             {/snippet}
-            {#each accounts as { domain, user: signedIn } (domain)}
-              <li class="account-name">
-                <span>{DOMAIN_NAMES[domain]} account</span><strong>{signedIn.name}</strong>
+            {#each accountMenuLists(accounts, account) as list (list.href)}
+              <li class="list-choice">
+                <a href={list.href} aria-current={list.current ? 'true' : undefined}
+                  >{list.label}<span class="check" aria-hidden="true"
+                    >{list.current ? '✓' : ''}</span
+                  ></a
+                >
               </li>
-              {#each accountMenuLinks({ domain, name: signedIn.name }, navList) as link (link.href)}
-                <li><a href={link.href}>{link.label}</a></li>
-              {/each}
             {/each}
             <li class="history"><a href={HISTORY_PATH}>Recent changes</a></li>
             {#if SYNC_ENABLED && accounts.length > 1}
@@ -537,31 +542,25 @@
     transform: rotate(180deg);
   }
   /*
-   * The menu's items come from the shared menu; its account headings and sign-out are the header's.
-   * A line goes above each group after the first: another account, then the recent changes, syncing
-   * and signing out
+   * The menu's items come from the shared menu; its list choice and sign-out are the header's. A
+   * check at the end marks the list the header is about, so the names line up with the items
+   * below. A line sets the recent changes, syncing and signing out apart from that choice, when
+   * there is one
    */
-  .account-name {
-    padding: 10px 12px;
+  .list-choice a {
+    gap: 16px;
   }
-  li + .account-name,
-  .history {
+  .list-choice .check {
+    flex: none;
+    width: 0.8em;
+    margin-left: auto;
+    color: var(--you-blue);
+    text-align: center;
+  }
+  li + .history {
     margin-top: 4px;
-    border-top: 1px solid var(--border-subtle);
-  }
-  .history {
     padding-top: 4px;
-  }
-  .account-name span {
-    display: block;
-    font-size: 0.65rem;
-    color: var(--text-accent);
-    margin-bottom: 4px;
-  }
-  .account-name strong {
-    display: block;
-    font-size: 0.9rem;
-    overflow-wrap: anywhere;
+    border-top: 1px solid var(--border-subtle);
   }
   .home-link:focus-visible,
   .utility-link:focus-visible,
