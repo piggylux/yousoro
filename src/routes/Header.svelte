@@ -78,6 +78,9 @@
     return domain && username && isDomain(domain) ? { domain, name: username } : null;
   });
   const account = $derived(headerAccount(accounts, viewedList));
+  // Signed in to both, the other account's avatar sits behind the header's, showing the menu holds
+  // both lists
+  const otherAccount = $derived(accounts.find(({ domain }) => domain !== account?.domain));
   const navList = $derived(headerList(accounts, viewedList));
   const listPath = $derived(navList ? pathOfList(navList.domain, navList.name) : null);
   // Friends are the people someone follows on AniList
@@ -322,7 +325,15 @@
                 {...props}
                 aria-label={`Signed in as ${[...new Set(accounts.map((signedIn) => signedIn.user.name))].join(' and ')}`}
               >
-                <FriendAvatar {...account.user} size={30} />
+                <span class="account-avatars">
+                  {#if otherAccount}<span class="other-avatar"
+                      ><FriendAvatar {...otherAccount.user} size={24} /></span
+                    >{/if}<FriendAvatar
+                    {...account.user}
+                    size={30}
+                    ring={otherAccount ? 'var(--surface)' : undefined}
+                  />
+                </span>
                 <svg
                   class="account-chevron"
                   viewBox="0 0 16 16"
@@ -530,6 +541,18 @@
     color: var(--text-accent);
     cursor: pointer;
   }
+  /*
+   * The other account's avatar, smaller, tucks behind the header account's, which a ring in the
+   * button's colour sets apart
+   */
+  .account-avatars {
+    display: flex;
+    align-items: center;
+  }
+  .other-avatar {
+    display: flex;
+    margin-right: -8px;
+  }
   .account-chevron {
     width: 14px;
     height: 14px;
@@ -645,7 +668,12 @@
     outline: 3px solid var(--you-blue);
     outline-offset: 2px;
   }
-  @container navigation (max-width: 900px) {
+  /*
+   * The tabs move to a row of their own before the icons beside them would cover them: signed in to
+   * both services, with every icon showing, they meet at about 1130px. In rem, as the tabs' labels
+   * grow with the text
+   */
+  @container navigation (max-width: 71rem) {
     nav.has-links {
       grid-template-columns: minmax(0, 1fr) auto;
       row-gap: 4px;
@@ -689,6 +717,15 @@
       gap: 4px;
       padding: 7px 4px;
       font-size: 0.75rem;
+    }
+  }
+  /*
+   * Narrower than the smallest iPhones, the other account's avatar would push the icons into the
+   * name. In rem, as the name grows with the text size
+   */
+  @container navigation (max-width: 23.375rem) {
+    .other-avatar {
+      display: none;
     }
   }
   @container navigation (max-width: 360px) {

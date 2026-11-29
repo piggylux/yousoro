@@ -242,6 +242,7 @@
           name={nameB}
           avatarUrl={profileB?.avatarUrl ?? null}
           size={56}
+          ring="var(--surface-muted)"
         />
       {/if}
     </div>
@@ -438,12 +439,9 @@
     flex: none;
   }
 
-  /* The page's own colour rings the second, separating it from the first */
+  /* The second, ringed in the page's own colour, lies over the first */
   .avatars.pair > :global(:last-child) {
     margin-left: -12px;
-    box-shadow:
-      0 0 0 3px var(--surface-muted),
-      inset 0 0 0 1px var(--border-subtle);
   }
 
   .heading-copy {
