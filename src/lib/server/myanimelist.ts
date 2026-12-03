@@ -1,5 +1,5 @@
 import { getMediaByMalIds } from '#lib/server/anilist-client.js';
-import { toAnime, withRecentAirings } from '#lib/server/anilist.js';
+import { toAnime, withAirings } from '#lib/server/anilist.js';
 import {
   getPlanToWatchEntries,
   getSeasonTasteEntries,
@@ -64,7 +64,7 @@ export class MyAnimeListApi implements Api {
       avatarUrl: owner?.avatarUrl ?? null,
       // MyAnimeList scores are whole numbers out of 10
       scoreFormat: 'POINT_10',
-      animeList: enrichAirings ? await withRecentAirings(animeList) : animeList,
+      animeList: enrichAirings ? await withAirings(animeList) : animeList,
       unmatched,
     };
   }

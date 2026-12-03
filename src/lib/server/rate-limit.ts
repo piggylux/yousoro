@@ -43,10 +43,11 @@ export type RequestPriority = 'required' | 'optional' | 'spare';
 // AniList allows 30 requests a minute while its API is degraded, and 90 otherwise
 const ANILIST_BUDGET: Record<RequestPriority, number> = { required: 25, optional: 20, spare: 15 };
 
-export async function takeAniListRequest(priority: RequestPriority = 'required') {
+/** `cost` is how many requests AniList counts the one as, as for a query of several pages */
+export async function takeAniListRequest(priority: RequestPriority = 'required', cost = 1) {
   const retryAfter = Math.ceil((cooldownUntil - Date.now()) / 1000);
   if (retryAfter > 0) return { allowed: false, retryAfter };
-  return takeLimit('anilist', ANILIST_BUDGET[priority]);
+  return takeLimit('anilist', ANILIST_BUDGET[priority], 60, cost);
 }
 
 export async function pauseAniList(seconds: number) {

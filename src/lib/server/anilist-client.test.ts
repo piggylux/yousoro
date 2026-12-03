@@ -10,6 +10,7 @@ import {
   getAnimeYear,
   getFollowing,
   getFriendActivity,
+  getLastAiredEpisodes,
   getLatestAirings,
   getListEntry,
   getListStatus,
@@ -138,6 +139,79 @@ describe('AniList request protection', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now + 30_000);
     await getLatestAirings([9001], 1030);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('gets the latest logged episode of each anime, leaving out those with none', async () => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({
+        data: {
+          m7001: { airingSchedules: [{ episode: 382 }] },
+          m7002: { airingSchedules: [] },
+          m7003: { airingSchedules: [{ episode: 6 }] },
+        },
+      })
+    );
+    expect(await getLastAiredEpisodes([7003, 7001, 7002, 7001])).toEqual(
+      new Map([
+        [7001, 382],
+        [7003, 6],
+      ])
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // AniList counts each anime's page as a request, so the budget does too
+    expect(takeAniListRequest).toHaveBeenCalledWith('spare', 3);
+    const { query } = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string) as {
+      query: string;
+    };
+    // Each anime once, newest episode first, in a page of its own
+    expect(query.match(/m\d+: Page/g)).toEqual(['m7001: Page', 'm7002: Page', 'm7003: Page']);
+    expect(query).toContain(
+      'airingSchedules(mediaId: 7001, notYetAired: false, sort: EPISODE_DESC)'
+    );
+
+    // Kept for every list, including that nothing is logged
+    expect(await getLastAiredEpisodes([7001, 7002])).toEqual(new Map([[7001, 382]]));
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('looks up 5 anime a request, leaving out those the budget has no room for', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ids = Array.from({ length: 12 }, (_, i) => 7101 + i);
+    vi.mocked(takeAniListRequest).mockImplementation(async (_, cost = 1) => ({
+      allowed: cost < 5,
+      retryAfter: 60,
+    }));
+    vi.mocked(fetch).mockImplementation(async (_, init) => {
+      const { query } = JSON.parse(init!.body as string) as { query: string };
+      const asked = [...query.matchAll(/m(\d+): Page/g)].map(([, id]) => id);
+      return Response.json({
+        data: Object.fromEntries(
+          asked.map((id) => [`m${id}`, { airingSchedules: [{ episode: 2 }] }])
+        ),
+      });
+    });
+    expect(await getLastAiredEpisodes(ids)).toEqual(
+      new Map([
+        [7111, 2],
+        [7112, 2],
+      ])
+    );
+    expect(takeAniListRequest).toHaveBeenCalledWith('spare', 5);
+    expect(takeAniListRequest).toHaveBeenCalledWith('spare', 2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // The ones left out are asked for on the next read
+    vi.mocked(takeAniListRequest).mockResolvedValue({ allowed: true, retryAfter: 60 });
+    expect((await getLastAiredEpisodes(ids)).size).toBe(12);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it('gives up waiting on a slow answer, and keeps it for the next read', async () => {
+    let answer!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    expect(await getLastAiredEpisodes([7201], 10)).toEqual(new Map());
+    answer(Response.json({ data: { m7201: { airingSchedules: [{ episode: 9 }] } } }));
+    await vi.waitFor(async () =>
+      expect(await getLastAiredEpisodes([7201], 10)).toEqual(new Map([[7201, 9]]))
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('sends updates using the bearer token without accepting a target user ID', async () => {
     vi.mocked(fetch).mockResolvedValue(

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getLatestAirings, getMediaByMalIds } from '#lib/server/anilist-client.js';
+import {
+  getLastAiredEpisodes,
+  getLatestAirings,
+  getMediaByMalIds,
+} from '#lib/server/anilist-client.js';
 import {
   getPlanToWatchEntries,
   getWatchingEntries,
@@ -12,6 +16,7 @@ vi.mock('#lib/server/anilist-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/server/anilist-client.js')>()),
   getMediaByMalIds: vi.fn(),
   getLatestAirings: vi.fn(),
+  getLastAiredEpisodes: vi.fn(),
 }));
 vi.mock('#lib/server/myanimelist-client.js', () => ({
   getWatchingEntries: vi.fn(),
@@ -50,6 +55,7 @@ function media(id: number, idMal: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getLatestAirings).mockResolvedValue(new Map());
+  vi.mocked(getLastAiredEpisodes).mockResolvedValue(new Map());
 });
 
 describe('MyAnimeListApi', () => {
@@ -121,6 +127,19 @@ describe('MyAnimeListApi', () => {
 
     expect(getLatestAirings).toHaveBeenCalledWith([154587], expect.any(Number));
     expect(list.animeList[0].recentEpisodeAiredAt).toBe(1_900_000_000_000);
+  });
+
+  it('counts the aired episodes of an anime with no next one scheduled from its log', async () => {
+    vi.mocked(getWatchingEntries).mockResolvedValue([entry(52991, 2)]);
+    vi.mocked(getMediaByMalIds).mockResolvedValue(
+      new Map([[52991, { ...media(154587, 52991), nextAiringEpisode: null }]])
+    );
+    vi.mocked(getLastAiredEpisodes).mockResolvedValue(new Map([[154587, 6]]));
+
+    const list = await new MyAnimeListApi().getUserAnimeList('Fixture');
+
+    expect(getLastAiredEpisodes).toHaveBeenCalledWith([154587]);
+    expect(list.animeList[0].numberAiredEpisodes).toBe(6);
   });
 });
 
