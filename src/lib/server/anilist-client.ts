@@ -102,8 +102,11 @@ async function query<T>(
   query: string,
   variables: Record<string, unknown>,
   token?: string,
-  /** `cacheTtlMs: 0` coalesces a public read while pending without storing its answer here */
-  options: { cacheTtlMs?: number; priority?: RequestPriority } = {}
+  /**
+   * `cacheTtlMs: 0` coalesces a public read while pending without storing its answer here. `cost`
+   * is how many requests AniList counts the query as: one for each page it asks for by name
+   */
+  options: { cacheTtlMs?: number; priority?: RequestPriority; cost?: number } = {}
 ): Promise<T> {
   const readKey = query.trimStart().startsWith('query')
     ? fingerprint(JSON.stringify([query, variables, token || null]))
@@ -119,7 +122,7 @@ async function query<T>(
   if (readKey && pendingReads.has(readKey)) return pendingReads.get(readKey) as Promise<T>;
   // A post-save reload must never join a read that started before the write.
   if (!readKey) pendingReads.clear();
-  const pending = sendQuery<T>(query, variables, token, options.priority)
+  const pending = sendQuery<T>(query, variables, token, options.priority, options.cost)
     .then((data) => {
       if (cacheKey) {
         if (publicCache.size >= MAX_CACHE_ENTRIES)
@@ -140,9 +143,10 @@ async function sendQuery<T>(
   query: string,
   variables: Record<string, unknown>,
   token?: string,
-  priority?: RequestPriority
+  priority?: RequestPriority,
+  cost?: number
 ): Promise<T> {
-  const budget = await takeAniListRequest(priority);
+  const budget = await (cost ? takeAniListRequest(priority, cost) : takeAniListRequest(priority));
   if (!budget.allowed) throw new AniListRateLimitError(budget.retryAfter);
   const response = await fetch(ANILIST_URL, {
     method: 'POST',
@@ -623,6 +627,76 @@ export async function getLatestAirings(
     if (airingAt !== null && airingAt > since) latest.set(id, airingAt);
   }
   return latest;
+}
+
+// The latest episode logged for each anime, or null for none, shared by every list
+const lastAiredCache = new Map<number, { episode: number | null; expiresAt: number }>();
+// Without a next episode scheduled, AniList rarely adds to an anime's log of airings
+const LAST_AIRED_TTL_MS = 6 * 60 * 60 * 1000;
+// AniList counts each anime's page as a request, so a list with many asks in a few small ones
+const LAST_AIRED_PER_REQUEST = 5;
+
+/**
+ * The latest episode each of the given anime aired, from AniList's log of airings, for anime it
+ * has no next episode scheduled for, whose aired count can't come from that. Anime with nothing
+ * logged, as many web series, are left out. Each anime takes a page of its own, as a long-running
+ * show's log would fill one they shared, and AniList counts each page as a request. So the answer
+ * for each anime is kept for every list for hours, and the anime still to look up go 5 to a
+ * request, with whatever budget is spare: those it has no room for are left out, and looked up on
+ * a later read. A list waits `waitMs` at most, so its first load isn't held up; answers that come
+ * later are kept for the next
+ */
+export async function getLastAiredEpisodes(
+  mediaIds: number[],
+  waitMs = 1500
+): Promise<Map<number, number>> {
+  const lastAired = new Map<number, number>();
+  const missing = [...new Set(mediaIds)]
+    .sort((a, b) => a - b)
+    .filter((id) => {
+      const cached = lastAiredCache.get(id);
+      if (!cached || cached.expiresAt <= Date.now()) return true;
+      if (cached.episode !== null) lastAired.set(id, cached.episode);
+      return false;
+    });
+  const groups = Array.from(
+    { length: Math.ceil(missing.length / LAST_AIRED_PER_REQUEST) },
+    (_, i) => missing.slice(i * LAST_AIRED_PER_REQUEST, (i + 1) * LAST_AIRED_PER_REQUEST)
+  );
+  const settled = Promise.allSettled(
+    groups.map(async (ids) => {
+      // Ids are numbers, so they're safe in the query itself, which takes no list of pages
+      const data = await query<Record<string, { airingSchedules: { episode: number }[] }>>(
+        `query {
+          ${ids
+            .map(
+              (id) =>
+                `m${id}: Page(perPage: 1) { airingSchedules(mediaId: ${id}, notYetAired: false, sort: EPISODE_DESC) { episode } }`
+            )
+            .join('\n')}
+        }`,
+        {},
+        undefined,
+        { priority: 'spare', cacheTtlMs: 0, cost: ids.length }
+      );
+      for (const id of ids) {
+        const episode = data[`m${id}`]?.airingSchedules[0]?.episode ?? null;
+        // Refreshed entries go last, so the oldest is the one evicted
+        lastAiredCache.delete(id);
+        if (lastAiredCache.size >= 1000) lastAiredCache.delete(lastAiredCache.keys().next().value!);
+        lastAiredCache.set(id, { episode, expiresAt: Date.now() + LAST_AIRED_TTL_MS });
+        if (episode !== null) lastAired.set(id, episode);
+      }
+    })
+  ).then((answers) => {
+    const failed = answers.find((answer) => answer.status === 'rejected');
+    if (failed) console.error('Could not get logged airings from AniList', failed.reason);
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([settled, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+  clearTimeout(timer);
+  // A copy, as answers that come later only go to the cache
+  return new Map(lastAired);
 }
 
 // Earlier parts are finished, so a series' count changes only when AniList's data does

@@ -32,20 +32,31 @@ function media(title: { romaji: string; english: string | null }, synonyms: stri
 
 type Airing = { mediaId: number; airingAt: number };
 
-// Answers the list query the way AniList would, with one entry, and the recent airings query with
-// `airings`, or with an error when there are none to give
-function answerWith(entryMedia: ReturnType<typeof media>, airings: Airing[] | null = []) {
+const tooManyRequests = () =>
+  Response.json({ data: null, errors: [{ message: 'Too Many Requests' }] }, { status: 429 });
+
+// Answers the list query the way AniList would, with one entry, the recent airings query with
+// `airings`, and the airings log with the episodes `logged`, each with an error when null
+function answerWith(
+  entryMedia: ReturnType<typeof media>,
+  airings: Airing[] | null = [],
+  logged: number[] | null = []
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_: string, init: RequestInit) => {
       const { query } = JSON.parse(init.body as string) as { query: string };
+      if (query.includes('m1: Page')) {
+        return logged
+          ? Response.json({
+              data: { m1: { airingSchedules: logged.map((episode) => ({ episode })) } },
+            })
+          : tooManyRequests();
+      }
       if (query.includes('airingSchedules')) {
         return airings
           ? Response.json({ data: { Page: { airingSchedules: airings } } })
-          : Response.json(
-              { data: null, errors: [{ message: 'Too Many Requests' }] },
-              { status: 429 }
-            );
+          : tooManyRequests();
       }
       return Response.json({
         data: {
@@ -161,6 +172,61 @@ describe('AniListApi.getUserAnimeList', () => {
       [1, 10],
       [2, 4],
     ]);
+  });
+
+  describe('an anime still airing with no next episode scheduled', () => {
+    const unscheduled = () => ({
+      ...media({ romaji: 'Chiikawa', english: null }, []),
+      episodes: null as unknown as number,
+      nextAiringEpisode: null as unknown as { episode: number; airingAt: number },
+    });
+
+    it('counts the episodes aired from the latest one AniList logged', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      answerWith(unscheduled(), [{ mediaId: 1, airingAt: now }], [5]);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].numberAiredEpisodes).toBe(5);
+      // Behind, so the latest episode may be new
+      expect(animeList[0].recentEpisodeAiredAt).toBe(now * 1000);
+    });
+
+    it('counts the user caught up once they watched the latest one logged', async () => {
+      answerWith(unscheduled(), [], [2]);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].numberAiredEpisodes).toBe(2);
+    });
+
+    it('stays without a count once the user watched past the latest one logged', async () => {
+      answerWith(unscheduled(), [], [1]);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].numberAiredEpisodes).toBeNull();
+    });
+
+    it('stays without a count when AniList logged no airings', async () => {
+      answerWith(unscheduled(), [], []);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].numberAiredEpisodes).toBeNull();
+    });
+
+    it('still gives the list when AniList fails to give the log', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      answerWith(unscheduled(), [], null);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].title).toBe('Chiikawa');
+      expect(animeList[0].numberAiredEpisodes).toBeNull();
+    });
+
+    it('is not looked up for an anime with a next episode scheduled', async () => {
+      answerWith(media({ romaji: 'Koupen-chan', english: null }, []), [], [9]);
+      const { animeList } = await new AniListApi().getUserAnimeList('Piggylux');
+      expect(animeList[0].numberAiredEpisodes).toBe(4);
+      const queries = vi
+        .mocked(fetch)
+        .mock.calls.map(
+          ([, init]) => (JSON.parse(init!.body as string) as { query: string }).query
+        );
+      expect(queries.some((query) => query.includes('m1: Page'))).toBe(false);
+    });
   });
 
   it('still gives the list when AniList fails to give recent airings', async () => {

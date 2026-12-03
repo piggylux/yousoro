@@ -1,6 +1,7 @@
 import { NEW_EPISODE_MS } from '#lib/anime.js';
 import {
   getAiredEpisodes,
+  getLastAiredEpisodes,
   getLatestAirings,
   getPlanningEntries,
   getSeasonTaste,
@@ -40,7 +41,7 @@ export class AniListApi implements Api {
       username: userName,
       avatarUrl,
       scoreFormat,
-      animeList: enrichAirings ? await withRecentAirings(animeList) : animeList,
+      animeList: enrichAirings ? await withAirings(animeList) : animeList,
       ...(listedIds && { listedIds }),
     };
   }
@@ -139,13 +140,48 @@ export function toAnime(
   };
 }
 
+/** Adds what AniList's airings tell about the list's anime, past what their details say */
+export async function withAirings(animeList: Anime[]): Promise<Anime[]> {
+  return withRecentAirings(await withLoggedAirings(animeList));
+}
+
+/**
+ * Adds an aired count to anime still airing that AniList has no next episode scheduled for, from
+ * the latest episode its log of airings has, when the user hasn't watched past it: they're then
+ * behind on those, or caught up with them. As the card counts a save that reaches the latest one as
+ * caught up, the list says so too once it reloads. Past it, more may be out or not, so the anime
+ * stays without a count, as do those with nothing logged, like many web series, or that AniList
+ * fails to give in time
+ */
+async function withLoggedAirings(animeList: Anime[]): Promise<Anime[]> {
+  // An anime still airing has no aired count only when no next episode is scheduled. One the user
+  // finished needs none, so it doesn't spend the budget
+  const mediaIds = animeList
+    .filter(
+      (anime) =>
+        anime.status === 'RELEASING' &&
+        anime.numberAiredEpisodes === null &&
+        !(anime.numberEpisodes && anime.currentEpisode >= anime.numberEpisodes)
+    )
+    .map((anime) => anime.id);
+  if (mediaIds.length === 0) return animeList;
+  // Those AniList fails to give are left out
+  const lastAired = await getLastAiredEpisodes(mediaIds);
+  return animeList.map((anime) => {
+    const episode = lastAired.get(anime.id);
+    return episode !== undefined && episode >= anime.currentEpisode
+      ? { ...anime, numberAiredEpisodes: episode }
+      : anime;
+  });
+}
+
 /**
  * Adds when the latest episode aired to anime that may have a new one: only anime being watched,
  * not rewatched, with an aired episode the user hasn't watched, and only airings recent enough to
  * count as new. It only decides the "New" badge, so the list still shows without it when AniList
  * fails to answer
  */
-export async function withRecentAirings(animeList: Anime[]): Promise<Anime[]> {
+async function withRecentAirings(animeList: Anime[]): Promise<Anime[]> {
   const mediaIds = animeList
     .filter((anime) => !anime.rewatching && (anime.numberAiredEpisodes ?? 0) > anime.currentEpisode)
     .map((anime) => anime.id);
