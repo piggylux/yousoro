@@ -5,10 +5,12 @@
   import {
     BIG_BACKLOG,
     getEpisodeRangeToSearch,
+    getEpisodeToSearch,
     getEpisodesToWatch,
     getWatchState,
     hasNewEpisode,
     mayHaveNewEpisode,
+    type EpisodeRange,
     type WatchState,
   } from '#lib/anime.js';
   import {
@@ -116,7 +118,7 @@
   // What the nyaa.si dialog opened on, kept as it was while the dialog is open
   let nyaaDialog = $state<{
     search: NyaaSearch;
-    episodes?: { first: number; last: number };
+    episodes?: EpisodeRange;
   } | null>(null);
 
   // Countdowns use the viewer's clock and time zone, so they only appear once in the browser
@@ -165,9 +167,10 @@
   const episodesToWatch = $derived(getEpisodesToWatch(anime));
   const watchState = $derived(getWatchState(anime));
   // Search the next episode on any list, including when the list owner is caught up.
-  // The search can then step on through every episode the user is behind on
+  // The search can then step on through every episode the user is behind on, and back through
+  // the ones they watched
   const searchRange = $derived(getEpisodeRangeToSearch(anime));
-  const searchEpisode = $derived(searchRange?.first ?? null);
+  const searchEpisode = $derived(getEpisodeToSearch(anime));
   // Only a just-aired episode makes the badge pulse, so the pulse means something. It depends on the
   // viewer's clock, so like the countdowns it waits for the browser. Cards that can't have one
   // don't read the clock, so they aren't updated as it ticks

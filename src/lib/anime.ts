@@ -67,29 +67,55 @@ export function getWatchState(anime: Anime): WatchState {
 /**
  * Search the next episode on any list, but never completed shows. Once caught up, the next one
  * isn't out yet, as AniList counting it aired makes the show one behind, so search the latest
- * episode out instead: the one the user watched last
+ * episode out instead: the one the user watched last. A show still airing without a next episode
+ * scheduled has no aired count, as with streaming releases AniList has no schedule for, so the
+ * next episode may well be out: search it
  */
 export function getEpisodeToSearch(anime: Anime): number | null {
   const state = getWatchState(anime);
   if (state === 'to-watch') return anime.currentEpisode + 1;
+  // A first episode scheduled but not out yet counts 0 aired, which reads as unscheduled too
+  if (state === 'next-episode-unscheduled')
+    return anime.nextEpisode ? null : anime.currentEpisode + 1;
   if (state === 'caught-up') return anime.currentEpisode;
   return null;
 }
 
 /**
- * The episodes a search can step through: from the one to search to the last aired, when the user
- * is behind, and otherwise just the one. The aired count can run one over the total, as AniList
- * counts an episode aired a little early, so the total caps it when known
+ * The episodes a search can step through, from `first` to `last`, and where the user is in the
+ * show: the episodes they're behind on, from `firstToWatch` to `last`, or caught up, or with the
+ * next episode unscheduled, which `last` then is
  */
-export function getEpisodeRangeToSearch(anime: Anime): { first: number; last: number } | null {
-  const first = getEpisodeToSearch(anime);
-  if (first === null) return null;
-  if (getWatchState(anime) !== 'to-watch' || !anime.numberAiredEpisodes)
-    return { first, last: first };
-  const aired = anime.numberEpisodes
-    ? Math.min(anime.numberAiredEpisodes, anime.numberEpisodes)
-    : anime.numberAiredEpisodes;
-  return { first, last: Math.max(first, aired) };
+export type EpisodeRange = { first: number; last: number } & (
+  | { state: 'to-watch'; firstToWatch: number }
+  | { state: 'caught-up' | 'next-episode-unscheduled' }
+);
+
+/**
+ * The episodes a search can step through: back to the first, for one the user watched, and on to
+ * the last aired when they're behind, or otherwise to the one to search. The aired count can run
+ * one over the total, as AniList counts an episode aired a little early, so the total caps it when
+ * known. Null when there's nothing to search, or for a state with no range, as the search then
+ * keeps to its one episode
+ */
+export function getEpisodeRangeToSearch(anime: Anime): EpisodeRange | null {
+  const episode = getEpisodeToSearch(anime);
+  if (episode === null) return null;
+  const first = 1;
+  const state = getWatchState(anime);
+  switch (state) {
+    case 'caught-up':
+    case 'next-episode-unscheduled':
+      return { state, first, last: episode };
+    case 'to-watch': {
+      // Being behind means an aired count is known
+      const aired = anime.numberAiredEpisodes ?? episode;
+      const out = anime.numberEpisodes ? Math.min(aired, anime.numberEpisodes) : aired;
+      return { state, first, firstToWatch: episode, last: Math.max(episode, out) };
+    }
+    default:
+      return null;
+  }
 }
 
 /**

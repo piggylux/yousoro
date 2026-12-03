@@ -78,8 +78,28 @@ describe('getEpisodeToSearch', () => {
     [{ currentEpisode: 0, numberAiredEpisodes: 3 }, 1],
     [{ currentEpisode: 12, numberEpisodes: 12, numberAiredEpisodes: 12 }, null],
     [{ currentEpisode: 12, numberEpisodes: 12, numberAiredEpisodes: 13 }, null],
-    [{ currentEpisode: 5, numberAiredEpisodes: null }, null],
-    [{ currentEpisode: 0, numberAiredEpisodes: null }, null],
+    // Still airing with no next episode scheduled, so the aired count is unknown: the next one
+    [{ status: 'RELEASING', currentEpisode: 5, numberAiredEpisodes: null }, 6],
+    [{ status: 'RELEASING', currentEpisode: 0, numberAiredEpisodes: null }, 1],
+    [{ status: 'RELEASING', currentEpisode: 5, numberEpisodes: 12, numberAiredEpisodes: null }, 6],
+    [
+      { status: 'RELEASING', currentEpisode: 12, numberEpisodes: 12, numberAiredEpisodes: null },
+      null,
+    ],
+    // Airing with its first episode scheduled but not out yet
+    [
+      {
+        status: 'RELEASING',
+        currentEpisode: 0,
+        numberAiredEpisodes: 0,
+        nextEpisode: { number: 1, airsAt: 0 },
+      },
+      null,
+    ],
+    [{ status: 'HIATUS', currentEpisode: 5, numberAiredEpisodes: null }, null],
+    [{ status: 'NOT_YET_RELEASED', currentEpisode: 0, numberAiredEpisodes: null }, null],
+    [{ status: 'CANCELLED', currentEpisode: 5, numberAiredEpisodes: null }, null],
+    [{ status: 'FINISHED', currentEpisode: 5, numberAiredEpisodes: null }, null],
   ] as const)('selects the correct episode for %j', (overrides, expected) => {
     expect(getEpisodeToSearch(anime(overrides))).toBe(expected);
   });
@@ -87,40 +107,53 @@ describe('getEpisodeToSearch', () => {
 
 describe('getEpisodeRangeToSearch', () => {
   it.each([
-    // Behind: from the next episode to the last aired
+    // Behind: up to the last aired, those from the next episode on to watch
     [
       { currentEpisode: 3, numberAiredEpisodes: 5 },
-      { first: 4, last: 5 },
+      { state: 'to-watch', first: 1, firstToWatch: 4, last: 5 },
     ],
     [
       { currentEpisode: 0, numberAiredEpisodes: 3 },
-      { first: 1, last: 3 },
+      { state: 'to-watch', first: 1, firstToWatch: 1, last: 3 },
     ],
     // The total caps an aired count that runs over it
     [
       { currentEpisode: 5, numberEpisodes: 12, numberAiredEpisodes: 13 },
-      { first: 6, last: 12 },
+      { state: 'to-watch', first: 1, firstToWatch: 6, last: 12 },
     ],
     // Without a known total, the aired count alone
     [
       { currentEpisode: 2, numberEpisodes: 0, numberAiredEpisodes: 9 },
-      { first: 3, last: 9 },
+      { state: 'to-watch', first: 1, firstToWatch: 3, last: 9 },
     ],
     [
       { currentEpisode: 1, numberAiredEpisodes: 12, rewatching: true },
-      { first: 2, last: 12 },
+      { state: 'to-watch', first: 1, firstToWatch: 2, last: 12 },
     ],
-    // Caught up, only the latest episode out
+    // Caught up, up to the latest episode out
     [
       { currentEpisode: 5, numberAiredEpisodes: 5 },
-      { first: 5, last: 5 },
+      { state: 'caught-up', first: 1, last: 5 },
     ],
     [
       { currentEpisode: 6, numberAiredEpisodes: 5 },
-      { first: 6, last: 6 },
+      { state: 'caught-up', first: 1, last: 6 },
+    ],
+    // Still airing with no next episode scheduled: up to the next one
+    [
+      { status: 'RELEASING', currentEpisode: 5, numberEpisodes: 12, numberAiredEpisodes: null },
+      { state: 'next-episode-unscheduled', first: 1, last: 6 },
+    ],
+    [
+      { status: 'RELEASING', currentEpisode: 0, numberAiredEpisodes: null },
+      { state: 'next-episode-unscheduled', first: 1, last: 1 },
+    ],
+    [
+      { status: 'RELEASING', currentEpisode: 3, numberAiredEpisodes: null, rewatching: true },
+      { state: 'next-episode-unscheduled', first: 1, last: 4 },
     ],
     [{ currentEpisode: 12, numberEpisodes: 12, numberAiredEpisodes: 12 }, null],
-    [{ currentEpisode: 5, numberAiredEpisodes: null }, null],
+    [{ status: 'HIATUS', currentEpisode: 5, numberAiredEpisodes: null }, null],
   ] as const)('steps through the right episodes for %j', (overrides, expected) => {
     expect(getEpisodeRangeToSearch(anime(overrides))).toEqual(expected);
   });
