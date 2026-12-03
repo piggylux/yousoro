@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
+  import type { EpisodeRange } from '#lib/anime.js';
   import CloseButton from '#lib/components/CloseButton.svelte';
   import Skeleton from '#lib/components/Skeleton.svelte';
   import { closeOnBackdrop } from '#lib/dialog.js';
@@ -23,8 +24,8 @@
     onclose,
   }: {
     search: NyaaSearch;
-    /** The episodes the viewer can step through, as the ones they're behind on */
-    episodes?: { first: number; last: number };
+    /** The episodes the viewer can step through, and where they are in the show */
+    episodes?: EpisodeRange;
     onclose: () => void;
   } = $props();
   const heading = $props.id();
@@ -39,6 +40,21 @@
   let episode = $state(untrack(() => search.episode));
   const first = $derived(episodes?.first ?? search.episode);
   const last = $derived(episodes?.last ?? search.episode);
+  // Where the viewer is in the show, as the card's badge says. The same on every step, so the
+  // stepper keeps its height as the viewer clicks
+  const stepperNote = $derived.by(() => {
+    if (!episodes) return '';
+    switch (episodes.state) {
+      case 'to-watch':
+        return episodes.firstToWatch < episodes.last
+          ? `Ep ${episodes.firstToWatch}–${episodes.last} to watch`
+          : `Ep ${episodes.last} to watch`;
+      case 'caught-up':
+        return 'Caught up';
+      case 'next-episode-unscheduled':
+        return 'Next episode TBA';
+    }
+  });
   // A step waits for the viewer to stop clicking, so the episodes passed on aren't searched
   let stepped = false;
   const suggestedQuery = $derived(`${search.title} ${String(episode).padStart(2, '0')}`);
@@ -273,7 +289,7 @@
   <!-- Outside the body, so it stays in view when the body scrolls on a short screen. The ends are
   aria-disabled rather than disabled, so focus stays on the button that reached one -->
   {#if last > first}
-    <div class="episode-stepper" role="group" aria-label="Episodes to watch">
+    <div class="episode-stepper" role="group" aria-label="Episodes">
       <button
         type="button"
         class="step"
@@ -295,7 +311,7 @@
       </button>
       <p>
         <strong aria-live="polite">Episode {episode}</strong>
-        <span>{first}–{last} to watch</span>
+        <span>{stepperNote}</span>
       </p>
       <button
         type="button"
