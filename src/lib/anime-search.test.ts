@@ -31,7 +31,6 @@ import {
   searchAnime,
   searchesOnPause,
   searchRequestBody,
-  searchRetryAfter,
   searchSeries,
   sideNotes,
   searchText,
@@ -445,15 +444,6 @@ describe('what the search says of an anime already on your list', () => {
     [{ currentEpisode: 0, numberEpisodes: 12, rewatching: false }, 'Watching · not started'],
   ])('describes %o as %j', (entry, text) => {
     expect(describeWatching(entry)).toBe(text);
-  });
-});
-
-describe('reading when AniList takes searches again', () => {
-  it('prefers the reset time, then Retry-After, then a minute', () => {
-    const now = 1_700_000_000_000;
-    expect(searchRetryAfter(new Headers({ 'X-RateLimit-Reset': '1700000030' }), now)).toBe(30);
-    expect(searchRetryAfter(new Headers({ 'Retry-After': '12' }), now)).toBe(12);
-    expect(searchRetryAfter(new Headers(), now)).toBe(60);
   });
 });
 

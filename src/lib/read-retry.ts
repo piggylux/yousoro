@@ -12,6 +12,17 @@ export function retryAfterSeconds(header: string | null, now = Date.now()): numb
   return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : 60;
 }
 
+/**
+ * When AniList takes requests from this browser again after saying there were too many: it names
+ * the time in `X-RateLimit-Reset`, in seconds since 1970, which browsers can read, unlike
+ * `Retry-After`
+ */
+export function aniListRetryAfter(headers: Headers, now = Date.now()): number {
+  const reset = Number(headers.get('X-RateLimit-Reset'));
+  if (Number.isFinite(reset) && reset > 0) return Math.max(1, Math.ceil(reset - now / 1000));
+  return retryAfterSeconds(headers.get('Retry-After'), now);
+}
+
 export function clearReadRetries(key: string) {
   attempts.delete(key);
 }

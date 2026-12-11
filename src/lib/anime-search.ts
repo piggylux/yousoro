@@ -1,6 +1,6 @@
 import { matchesSearch, searchIndex, searchWords } from '#lib/anime.js';
 import { distinctEnglishTitle, groupSeries, type Series } from '#lib/planning.js';
-import { retryAfterSeconds } from '#lib/read-retry.js';
+import { aniListRetryAfter } from '#lib/read-retry.js';
 import type { AnimeSeason } from '#lib/seasons.js';
 import type { AiringStatus, Anime, Sequel } from '#lib/types/anime.js';
 import type { ListedIds, OtherList } from '#lib/types/api.js';
@@ -838,16 +838,6 @@ function browserStorage(): Storage | null {
   }
 }
 
-/**
- * When AniList takes searches again after saying there were too many: it names the time in
- * `X-RateLimit-Reset`, in seconds since 1970, which browsers can read, unlike `Retry-After`
- */
-export function searchRetryAfter(headers: Headers, now = Date.now()): number {
-  const reset = Number(headers.get('X-RateLimit-Reset'));
-  if (Number.isFinite(reset) && reset > 0) return Math.max(1, Math.ceil(reset - now / 1000));
-  return retryAfterSeconds(headers.get('Retry-After'), now);
-}
-
 // Searching the same words again in one visit, as when going back to a result, asks nothing. A
 // season's lineup is remembered the same way, under keys of its own
 const MAX_REMEMBERED = 50;
@@ -950,7 +940,7 @@ async function askAniList<T = FoundAnime>(
     return { message: "AniList didn't answer. Check your connection and try again." };
   }
   if (response.status === 429) {
-    const retryAfter = searchRetryAfter(response.headers);
+    const retryAfter = aniListRetryAfter(response.headers);
     return {
       message: `AniList has had a lot of ${asked} from you. Try again in ${retryAfter} seconds.`,
       retryAfter,

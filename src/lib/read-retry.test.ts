@@ -88,3 +88,14 @@ describe('bounded automatic read recovery', () => {
     expect(retry.queueReadRetry('long', Date.now() + 1000, callback)).toBeNull();
   });
 });
+
+describe('reading when AniList takes requests again', () => {
+  it('prefers the reset time, then Retry-After, then a minute', () => {
+    const now = 1_700_000_000_000;
+    expect(retry.aniListRetryAfter(new Headers({ 'X-RateLimit-Reset': '1700000030' }), now)).toBe(
+      30
+    );
+    expect(retry.aniListRetryAfter(new Headers({ 'Retry-After': '12' }), now)).toBe(12);
+    expect(retry.aniListRetryAfter(new Headers(), now)).toBe(60);
+  });
+});
